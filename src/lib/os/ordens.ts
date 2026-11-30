@@ -24,6 +24,7 @@ import { apagarCache, guardarLista, guardarOS, listaGuardada, osGuardada } from 
 import { apagarRascunhos } from './rascunho';
 import { apagarFila, cancelarEnvioDaFoto, carregarFila, enfileirar, itensDaFila, sincronizar } from './fila';
 import { aplicar, estaACaminho, novaIdentidade, refDaFoto, semMarcaSuperada, type Acao } from './regras';
+import { apagarPdfs } from './pdf';
 import { apagarSupervisao } from './supervisao';
 import type { Foto, Marcacao, OrdemServico, OrigemDaFoto, Situacao, TracoNaFoto } from './types';
 
@@ -173,6 +174,7 @@ export async function limparDoCelular(): Promise<void> {
   await apagarCache();
   await apagarRascunhos();
   await apagarSupervisao();
+  apagarPdfs();
 }
 
 /** Ordem da lista: o que pede ação primeiro, concluídas e canceladas no fim. */

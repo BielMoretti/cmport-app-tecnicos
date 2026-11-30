@@ -1,13 +1,15 @@
 import { useCallback, useMemo, useState } from 'react';
-import { Pressable, RefreshControl, SectionList, StyleSheet, Text, View } from 'react-native';
-import { useRouter } from 'expo-router';
+import { Platform, Pressable, RefreshControl, SectionList, StyleSheet, Text, View } from 'react-native';
+import { useFocusEffect, useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import AvisoDaFila from '@/components/os/AvisoDaFila';
 import { Esqueleto } from '@/components/os/movimento';
-import { Aviso, Cartao, SeloSituacao, Tela } from '@/components/os/ui';
+import { Aviso, Botao, Cartao, SeloSituacao, Tela } from '@/components/os/ui';
 import { useAuth } from '@/contexts/AuthContext';
 import { useEstilos, useTema } from '@/contexts/TemaContext';
 import { useAoVivo } from '@/lib/os/atualizar';
+import { pegarRecado } from '@/lib/os/gestao';
 import { estaACaminho, pesoDaOS, quando } from '@/lib/os/ordens';
 import { ApiError } from '@/lib/os/api';
 import { listarSupervisao, type ItemDaSupervisao, type ListaDaSupervisao } from '@/lib/os/supervisao';
@@ -33,13 +35,20 @@ function dataDaLista(iso: string): string {
   return `${d.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' })} às ${d.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}`;
 }
 
-/** Supervisor: as OS do dia de todos os técnicos, agrupadas por técnico. Só consulta. */
+/**
+ * As OS do dia de todos os técnicos, agrupadas por técnico. Para o Supervisor é só consulta; para o
+ * Gestor é a tela inicial, com a abertura de OS e o detalhe de administração.
+ */
 export default function Supervisao() {
   const styles = useEstilos(criarEstilos);
   const { cores } = useTema();
   const router = useRouter();
   const margem = useSafeAreaInsets();
-  const { conferirConta } = useAuth();
+  const { usuario, conferirConta } = useAuth();
+  const gestor = usuario?.cargo === 'gestor';
+  // o que outra tela quis contar ao voltar (ex.: a OS foi remarcada e saiu da lista)
+  const [recado, setRecado] = useState<string | null>(null);
+  useFocusEffect(useCallback(() => { setRecado(pegarRecado()); }, []));
   const [lista, setLista] = useState<ListaDaSupervisao | null>(null);
   const [erro, setErro] = useState<string | null>(null);
   const [filtro, setFiltro] = useState<string | null>(null);
@@ -78,11 +87,21 @@ export default function Supervisao() {
   const cabecalho = (
     <View style={{ gap: espaco[3] }}>
       <View style={{ gap: espaco[1] }}>
-        <Text style={styles.titulo} accessibilityRole="header">Supervisão</Text>
+        <Text style={styles.titulo} accessibilityRole="header">{gestor ? 'OS de hoje' : 'Supervisão'}</Text>
         <Text style={styles.ajuda}>
-          {lista ? `${total} OS · atualizada em ${dataDaLista(lista.em)} · só consulta` : erro ? 'Só consulta' : 'Carregando…'}
+          {lista ? `${total} OS · atualizada em ${dataDaLista(lista.em)}${gestor ? '' : ' · só consulta'}`
+            : erro ? (gestor ? '' : 'Só consulta') : 'Carregando…'}
         </Text>
       </View>
+      {gestor && (
+        <View style={{ gap: espaco[2] }}>
+          <Botao rotulo="Nova OS" onPress={() => router.push('/gestor/nova-os')} />
+          {(Platform.OS !== 'web' || __DEV__) && <Botao tipo="secundario" rotulo="Ler QR do equipamento" onPress={() => router.push('/ler-qr')} />}
+          {/* o que sobrou na fila de quando a conta era de técnico: dá para descartar */}
+          <AvisoDaFila />
+        </View>
+      )}
+      {recado && <Aviso tipo="info" texto={recado} />}
       {lista?.semSinal && <Aviso tipo="info" texto={`Sem sinal: mostrando a lista guardada em ${dataDaLista(lista.em)}.`} />}
       {erro && <Aviso texto={erro} />}
       {tecnicos.length > 1 && (
@@ -113,7 +132,9 @@ export default function Supervisao() {
         renderSectionHeader={({ section }) => <Text style={styles.secao}>{section.titulo} · {section.data.length}</Text>}
         renderItem={({ item: o }) => (
           <Cartao rotulo={`${o.numero}, ${o.titulo}`}
-            onPress={() => router.push({ pathname: '/os/[id]', params: { id: String(o.id), supervisao: '1' } })}>
+            onPress={() => router.push(gestor
+              ? { pathname: '/gestor/os/[id]', params: { id: String(o.id) } }
+              : { pathname: '/os/[id]', params: { id: String(o.id), supervisao: '1' } })}>
             <View style={styles.linhaTopo}>
               <Text style={styles.numero}>{o.numero}</Text>
               <SeloSituacao situacao={o.situacao} aCaminho={estaACaminho(o)} />

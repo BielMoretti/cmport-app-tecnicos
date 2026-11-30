@@ -25,6 +25,7 @@ function Rotas() {
   const senhaOk = !!usuario && !usuario.trocarSenha;
   const termosOk = senhaOk && !usuario.termosPendentes;
   const liberado = termosOk && permissoesVistas;
+  const gestor = usuario?.cargo === 'gestor';
   // liberado: a fila das OS sobe quando a conexão volta e quando o app volta para a tela (sem consultar)
   useEffect(() => { if (liberado) { vigiarConexao(); void registrarAvisos(); } }, [liberado]);
   // tocar no aviso de OS nova abre a OS
@@ -77,12 +78,25 @@ function Rotas() {
         <Stack.Protected guard={liberado}>
           <Stack.Screen name="(abas)" options={{ headerShown: false, title: 'Início' }} />
           <Stack.Screen name="os/[id]/index" options={{ title: 'OS' }} />
-          <Stack.Screen name="os/[id]/concluir" options={{ title: 'Concluir' }} />
           <Stack.Screen name="local/[id]" options={{ title: 'Local' }} />
           <Stack.Screen name="ler-qr" options={{ title: 'Ler QR' }} />
           <Stack.Screen name="condominio/[id]" options={{ title: 'Condomínio' }} />
           <Stack.Screen name="poste/[id]" options={{ title: 'Poste' }} />
           <Stack.Screen name="camera/[id]" options={{ title: 'Câmera' }} />
+        </Stack.Protected>
+
+        {/* atendimento: o Gestor não conclui OS */}
+        <Stack.Protected guard={liberado && !gestor}>
+          <Stack.Screen name="os/[id]/concluir" options={{ title: 'Concluir' }} />
+        </Stack.Protected>
+
+        {/* administrar as OS: só o cargo Gestor */}
+        <Stack.Protected guard={liberado && gestor}>
+          <Stack.Screen name="gestor/nova-os" options={{ title: 'Nova OS' }} />
+          <Stack.Screen name="gestor/os/[id]/index" options={{ title: 'OS' }} />
+          <Stack.Screen name="gestor/os/[id]/editar" options={{ title: 'Editar' }} />
+          <Stack.Screen name="gestor/os/[id]/enviar" options={{ title: 'Enviar' }} />
+          <Stack.Screen name="gestor/os/[id]/relatorio" options={{ title: 'Relatório' }} />
         </Stack.Protected>
 
         {/* Telas de administração e de instalação: só para quem gerencia câmeras */}

@@ -38,12 +38,13 @@ const PRAZO_MS = 30_000;
 const PRAZO_ARQUIVO_MS = 120_000;
 
 /** fetch com prazo; a resposta também é lida dentro dele. Sem rede ou sem resposta = ApiError 0. */
-async function buscar(url: string, init: RequestInit, prazoMs: number): Promise<{ res: Response; corpo: unknown }> {
+async function buscar(url: string, init: RequestInit, prazoMs: number,
+  ler = (res: Response): Promise<unknown> => res.json().catch(() => null)): Promise<{ res: Response; corpo: unknown }> {
   const controle = new AbortController();
   const relogio = setTimeout(() => controle.abort(), prazoMs);
   try {
     const res = await fetch(url, { ...init, signal: controle.signal });
-    const corpo: unknown = res.status === 204 ? null : await res.json().catch(() => null);
+    const corpo: unknown = res.status === 204 ? null : await ler(res);
     if (controle.signal.aborted) throw new Error('prazo');
     return { res, corpo };
   } catch (e) {
@@ -111,7 +112,7 @@ export function criarCliente({ base, cabecalhos, tratar, semToken }: Opcoes) {
   }
 
   async function pedir<T>(path: string, method: string, extra: Record<string, string>, body: BodyInit | undefined,
-    prazoMs = PRAZO_MS): Promise<T> {
+    prazoMs = PRAZO_MS, ler?: (res: Response) => Promise<unknown>): Promise<T> {
     const login = path === '/auth/login';
     if (!token && !login && semToken) throw new ApiError(401, semToken);
     // passou de 30 dias do token: renova antes, para o pedido não bater num token vencido
@@ -119,7 +120,7 @@ export function criarCliente({ base, cabecalhos, tratar, semToken }: Opcoes) {
     const headers: Record<string, string> = { Accept: 'application/json', ...(await cabecalhos?.()), ...extra };
     if (token && !login) headers.Authorization = `Bearer ${token}`;
 
-    const { res, corpo } = await buscar(`${base}${path}`, { method, headers, body }, prazoMs);
+    const { res, corpo } = await buscar(`${base}${path}`, { method, headers, body }, prazoMs, ler);
 
     if (!res.ok) {
       // o login recusado também é 401, mas não há sessão para encerrar
@@ -138,10 +139,17 @@ export function criarCliente({ base, cabecalhos, tratar, semToken }: Opcoes) {
     renovarSessao,
 
     // redirect_slashes=False no backend — nunca mandar barra no final do path (dá 404)
-    api<T>(path: string, init: { method?: string; body?: unknown } = {}): Promise<T> {
+    api<T>(path: string, init: { method?: string; body?: unknown; prazoMs?: number } = {}): Promise<T> {
       const headers: Record<string, string> = {};
       if (init.body !== undefined) headers['Content-Type'] = 'application/json';
-      return pedir<T>(path, init.method ?? 'GET', headers, init.body !== undefined ? JSON.stringify(init.body) : undefined);
+      return pedir<T>(path, init.method ?? 'GET', headers, init.body !== undefined ? JSON.stringify(init.body) : undefined,
+        init.prazoMs);
+    },
+
+    /** Baixa um arquivo com o token (ex.: o PDF da OS). Recusa do servidor vira ApiError com a mensagem dele. */
+    baixar(path: string): Promise<Uint8Array> {
+      return pedir<Uint8Array>(path, 'GET', {}, undefined, PRAZO_ARQUIVO_MS,
+        async res => (res.ok ? new Uint8Array(await res.arrayBuffer()) : res.json().catch(() => null)));
     },
 
     /** Envia um arquivo (multipart), com campos de texto junto. */

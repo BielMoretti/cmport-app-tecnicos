@@ -4,6 +4,7 @@ import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Aviso, Botao, Campo, Carregando, Cartao, SeloSituacao, Topo } from '@/components/os/ui';
+import { useAuth } from '@/contexts/AuthContext';
 import { useEstilos, useTema } from '@/contexts/TemaContext';
 import { historicoDoLocal, pedirOS, type HistoricoDoLocal } from '@/lib/os/locais';
 import { estaACaminho, quando } from '@/lib/os/ordens';
@@ -17,6 +18,8 @@ export default function Local() {
   const router = useRouter();
   const margem = useSafeAreaInsets();
   const { id } = useLocalSearchParams<{ id: string }>();
+  // o Gestor abre OS pela tela dele: aqui só consulta o histórico
+  const gestor = useAuth().usuario?.cargo === 'gestor';
   const [dados, setDados] = useState<HistoricoDoLocal | null>(null);
   const [erro, setErro] = useState<string | null>(null);
   const [pedindo, setPedindo] = useState(false);
@@ -55,7 +58,7 @@ export default function Local() {
             <>
               {!!dados.endereco && <Text style={styles.endereco}>{dados.endereco}</Text>}
 
-              {!pedindo ? (
+              {gestor ? null : !pedindo ? (
                 <View style={{ gap: espaco[2] }}>
                   <Botao rotulo="Pedir OS aqui" onPress={() => setPedindo(true)} />
                   <Text style={styles.ajuda}>Achou outro problema neste local? Peça a OS: o escritório aprova e ela entra na agenda.</Text>
