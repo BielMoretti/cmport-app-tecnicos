@@ -24,16 +24,18 @@ export function distanciaM(a: { lat: number; lng: number }, b: { lat: number; ln
 /** quanto tempo vale uma assinatura até o envio (se a OS não foi liberada pelo escritório) */
 export const VALIDADE_DA_ASSINATURA_MS = 30 * 60 * 1000;
 
-/** Texto do porquê não pode concluir agora; null = pode. A liberação da dash vale só para o envio. */
+/** Texto do porquê não pode concluir agora; null = pode. */
 export function motivoLongeDoLocal(os: OrdemServico, aqui: Marcacao): string | null {
   // o escritório liberou esta OS pela dash: pode fechar de onde estiver
   if (os.liberada_longe) return null;
   return conferirPerto(os, aqui, 'A OS só fecha no local', 'Se precisar fechar daqui, peça ao escritório para liberar. A assinatura e o relato ficam guardados.');
 }
 
-/** Texto do porquê não pode assinar aqui; null = pode. Nem a liberação da dash dispensa: assina-se no local. */
+/** Texto do porquê não pode assinar aqui; null = pode. A liberação da dash também solta a assinatura. */
 export function motivoLongeParaAssinar(os: OrdemServico, aqui: Marcacao): string | null {
-  return conferirPerto(os, aqui, 'A assinatura só vale no local', 'Assine no condomínio.');
+  // liberada pela dash (decisão de 03/12/2026): o ponto do cadastro pode estar errado
+  if (os.liberada_longe) return null;
+  return conferirPerto(os, aqui, 'A assinatura só vale no local', 'Assine no condomínio ou peça ao escritório para liberar.');
 }
 
 /** A assinatura de antes ainda vale? (sem local ou velha demais = não; OS liberada pelo escritório ignora o tempo) */
