@@ -1,6 +1,6 @@
-import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Image, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
-import { useLocalSearchParams, useRouter } from 'expo-router';
+import { Redirect, useLocalSearchParams, useRouter } from 'expo-router';
 import * as ImagePicker from 'expo-image-picker';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -9,6 +9,7 @@ import { GravarAudio, TocarAudio } from '@/components/os/AudioDaOS';
 import AvisoDaFila from '@/components/os/AvisoDaFila';
 import Cronometro from '@/components/os/Cronometro';
 import FotoDaOS from '@/components/os/FotoDaOS';
+import { Linha, Secao } from '@/components/os/leitura';
 import MarcarFoto from '@/components/os/MarcarFoto';
 import { Aviso, Botao, Campo, Carregando, Cartao, SeloSituacao, Topo } from '@/components/os/ui';
 import { confirmar } from '@/components/formulario';
@@ -34,30 +35,15 @@ import { ROTULO_PRIORIDADE, type ItemDoChecklist, type OrdemServico, type Origem
 // o Supervisor acompanha a OS aberta na tela
 const INTERVALO_SUPERVISAO_MS = 30_000;
 
-function Linha({ rotulo, valor }: { rotulo: string; valor: string }) {
-  const styles = useEstilos(criarEstilos);
-  return (
-    <View style={styles.linha}>
-      <Text style={styles.rotulo}>{rotulo}</Text>
-      <Text style={styles.valor}>{valor}</Text>
-    </View>
-  );
+/** O Gestor tem a tela dele (aviso de OS tocado cai aqui). O histórico do local continua nesta, só leitura. */
+export default function TelaDaOS() {
+  const { id, local } = useLocalSearchParams<{ id: string; local?: string }>();
+  const { usuario } = useAuth();
+  if (usuario?.cargo === 'gestor' && !local) return <Redirect href={{ pathname: '/gestor/os/[id]', params: { id } }} />;
+  return <DetalheDaOS />;
 }
 
-function Secao({ titulo, children, extra }: { titulo: string; children: ReactNode; extra?: string }) {
-  const styles = useEstilos(criarEstilos);
-  return (
-    <Cartao>
-      <View style={styles.secaoTopo}>
-        <Text style={styles.rotulo}>{titulo}</Text>
-        {extra && <Text style={styles.extra}>{extra}</Text>}
-      </View>
-      {children}
-    </Cartao>
-  );
-}
-
-export default function DetalheDaOS() {
+function DetalheDaOS() {
   const styles = useEstilos(criarEstilos);
   const { cores } = useTema();
   const router = useRouter();
@@ -429,13 +415,9 @@ export default function DetalheDaOS() {
 const criarEstilos = (c: Paleta) => StyleSheet.create({
   conteudo: { paddingHorizontal: componentes.tela.margem, gap: espaco[4], width: '100%', maxWidth: componentes.conteudo.larguraMaxima, alignSelf: 'center' },
   titulo: { ...fontes.nome, fontSize: corpo.titulo, color: c.texto },
-  linha: { gap: espaco[0.5] },
   rotulo: { ...fontes.textoForte, fontSize: corpo.micro, color: c.textoSuave, textTransform: 'uppercase', letterSpacing: 0.6 },
-  valor: { ...fontes.texto, fontSize: corpo.base, color: c.texto },
   descricao: { ...fontes.texto, fontSize: corpo.base, color: c.texto, lineHeight: 22 },
   ajuda: { ...fontes.texto, fontSize: corpo.pequeno, color: c.textoSuave },
-  secaoTopo: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-  extra: { ...fontes.textoForte, fontSize: corpo.pequeno, color: c.textoSuave },
   item: { flexDirection: 'row', alignItems: 'center', gap: espaco[3], minHeight: componentes.alvoDeToque },
   caixa: { width: 24, height: 24, borderRadius: 7, borderWidth: 2, borderColor: c.textoSuave, alignItems: 'center', justifyContent: 'center' },
   marca: { color: c.sobreAzul, ...fontes.nome, fontSize: corpo.legenda, lineHeight: 18 },

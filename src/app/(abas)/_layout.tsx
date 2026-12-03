@@ -24,6 +24,8 @@ export default function AbasLayout() {
   const { cores } = useTema();
   const base = useSafeAreaInsets().bottom;
   const admin = ehAdministrador(usuario?.role);
+  // o Gestor não atende OS: sem Início e sem as OS próprias; a lista do dia é a primeira aba dele
+  const gestor = usuario?.cargo === 'gestor';
   // tablet Android: trilho na lateral, como pede o Material. iPhone deitado continua com a barra de abas do iOS
   const largura = useWindowDimensions().width;
   const largo = Platform.OS !== 'ios' && largura >= componentes.abas.larguraDoTrilho;
@@ -60,11 +62,13 @@ export default function AbasLayout() {
         tabBarLabelStyle: { ...fontes.textoForte, fontSize: corpo.micro },
       }}
     >
-      <Tabs.Screen name="index" options={{ title: 'Início', tabBarIcon: icone(GlifoInicio) }} />
-      <Tabs.Screen name="os" options={{ title: 'OS', tabBarIcon: icone(GlifoLista) }} />
-      {/* Equipe: o cargo de Supervisor vem do serviço de OS */}
-      <Tabs.Protected guard={!!usuario?.supervisor}>
-        <Tabs.Screen name="supervisao" options={{ title: 'Equipe', tabBarIcon: icone(GlifoEquipe) }} />
+      <Tabs.Protected guard={!gestor}>
+        <Tabs.Screen name="index" options={{ title: 'Início', tabBarIcon: icone(GlifoInicio) }} />
+        <Tabs.Screen name="os" options={{ title: 'OS', tabBarIcon: icone(GlifoLista) }} />
+      </Tabs.Protected>
+      {/* Equipe (Supervisor) ou OS de hoje (Gestor): o cargo vem do serviço de OS */}
+      <Tabs.Protected guard={!!usuario?.supervisor || gestor}>
+        <Tabs.Screen name="supervisao" options={{ title: gestor ? 'OS de hoje' : 'Equipe', tabBarIcon: icone(gestor ? GlifoLista : GlifoEquipe) }} />
       </Tabs.Protected>
       {/* Instalar só existe para quem gerencia câmeras (ver lib/acesso.ts) */}
       <Tabs.Protected guard={admin}>

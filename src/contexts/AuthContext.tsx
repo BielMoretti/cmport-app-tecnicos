@@ -19,7 +19,9 @@ import { venceEm } from '@/lib/cliente';
 import { buscarFoto } from '@/lib/foto';
 import { desligarAvisos } from '@/lib/os/avisos';
 import * as ordens from '@/lib/os/api';
+import { cargoDe, type Cargo } from '@/lib/os/cargo';
 import { limparDoCelular } from '@/lib/os/ordens';
+import { apagarPdfs } from '@/lib/os/pdf';
 import { apagarSupervisao } from '@/lib/os/supervisao';
 import type { RespostaDeLogin } from '@/lib/os/types';
 import { buscarPerfil } from '@/lib/perfil';
@@ -50,6 +52,25 @@ interface Sessao {
   apelido?: string;
   /** cargo no serviço de OS: vê (sem alterar) as OS do dia de todos. Quem decide é o servidor */
   supervisor?: boolean;
+  /** o cargo da conta (lib/os/cargo.ts); ausente = ainda não perguntou ao servidor */
+  cargo?: Cargo;
+}
+
+interface Conta {
+  termos_pendentes?: string | null;
+  supervisor?: boolean;
+  cargo?: string;
+  precisa_trocar_senha?: boolean;
+}
+
+/** O cargo logo no login, para o Gestor não passar pelas telas de técnico. Sem resposta: pergunta depois. */
+async function lerCargo(): Promise<{ cargo?: Cargo; supervisor?: boolean }> {
+  try {
+    const me = await ordens.api<Conta>('/auth/me');
+    return { cargo: cargoDe(me), supervisor: me.supervisor === true };
+  } catch {
+    return {};
+  }
 }
 
 interface AuthContextValue {
@@ -186,22 +207,26 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const email = usuario?.email;
   const conferirConta = useCallback(async () => {
     if (!email) return;
-    let me: { termos_pendentes?: string | null; supervisor?: boolean };
+    let me: Conta;
     try { me = await ordens.api('/auth/me'); } catch { return; }
     const supervisor = me.supervisor === true;
+    const cargo = cargoDe(me);
     setUsuario(atual => {
       // a resposta é de quem estava logado quando perguntou
       if (!atual || atual.email !== email) return atual;
       const termos = me.termos_pendentes === undefined ? atual.termosPendentes : me.termos_pendentes;
-      const mudouCargo = !!atual.supervisor !== supervisor;
-      if (!mudouCargo && (atual.termosPendentes ?? null) === (termos ?? null)) return atual;
-      if (mudouCargo) {
+      const mudouCargo = !!atual.supervisor !== supervisor || atual.cargo !== cargo;
+      // senha redefinida como provisória: só a tela de criar a senha abre
+      const trocarSenha = atual.trocarSenha || me.precisa_trocar_senha === true;
+      if (!mudouCargo && trocarSenha === atual.trocarSenha && (atual.termosPendentes ?? null) === (termos ?? null)) return atual;
+      if (mudouCargo || trocarSenha !== atual.trocarSenha) {
         // o cargo vale sem sinal na próxima abertura; os termos ficam só na memória, para não travar quem está sem sinal
         const { termosPendentes: _, ...resto } = atual;
-        void salvarItem(CHAVE_SESSAO, JSON.stringify({ ...resto, supervisor })).catch(() => {});
+        void salvarItem(CHAVE_SESSAO, JSON.stringify({ ...resto, supervisor, cargo, trocarSenha })).catch(() => {});
         if (!supervisor) void apagarSupervisao();
+        if (cargo !== 'gestor') apagarPdfs();
       }
-      return { ...atual, termosPendentes: termos, supervisor };
+      return { ...atual, termosPendentes: termos, supervisor, cargo, trocarSenha };
     });
   }, [email]);
 
@@ -241,7 +266,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     if (dono && dono !== limpo) await limparDoCelular().catch(() => {});
     await salvarItem(CHAVE_DONO, limpo).catch(() => {});
     senhaDoLogin.current = trocarSenha ? senha : null;
-    guardar({ email: limpo, nome: os.nome, role: cam?.role ?? 'TECNICO', tokenOs: os.access_token, token: cam?.token ?? null, trocarSenha });
+    ordens.setToken(os.access_token);
+    const conta = trocarSenha ? {} : await lerCargo();
+    guardar({
+      email: limpo, nome: os.nome, role: cam?.role ?? 'TECNICO', tokenOs: os.access_token, token: cam?.token ?? null, trocarSenha, ...conta,
+    });
   }, [guardar]);
 
   const criarSenha = useCallback(async (senhaNova: string, senhaAtual?: string) => {
@@ -251,7 +280,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     senhaDoLogin.current = null;
     if (!usuario) return;
     const cam = await entrarNasCameras(usuario.email, senhaNova);
-    guardar({ ...usuario, trocarSenha: false, token: cam?.token ?? null, role: cam?.role ?? usuario.role });
+    guardar({ ...usuario, trocarSenha: false, token: cam?.token ?? null, role: cam?.role ?? usuario.role, ...(await lerCargo()) });
   }, [usuario, guardar]);
 
   const senhaInicial = useCallback(() => senhaDoLogin.current, []);
