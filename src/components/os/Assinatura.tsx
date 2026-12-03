@@ -88,7 +88,7 @@ export function AssinarDeitado({ traco, aoMudar, conferir }: {
   /** a assinatura confirmada, com onde e quando foi feita */
   aoMudar: (traco: string, marca: Marcacao | null) => void;
   /** texto do porquê não pode assinar aqui (longe do condomínio); null = pode */
-  conferir: (aqui: Marcacao) => string | null;
+  conferir: (aqui: Marcacao) => Promise<string | null>;
 }) {
   const styles = useEstilos(criarEstilos);
   const [aberto, setAberto] = useState(false);
@@ -117,8 +117,8 @@ export function AssinarDeitado({ traco, aoMudar, conferir }: {
     setConferindo(true);
     setRecusa(null);
     const aqui = await marcarAqui();
+    const motivo = await conferir(aqui);
     setConferindo(false);
-    const motivo = conferir(aqui);
     if (motivo) { setRecusa(motivo); return; }
     aoMudar(rascunho, aqui);
     sair();

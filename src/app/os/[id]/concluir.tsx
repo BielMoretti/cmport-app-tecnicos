@@ -61,6 +61,14 @@ export default function ConcluirOS() {
     !traco && 'a assinatura',
   ].filter(Boolean) as string[];
 
+  // antes de recusar a assinatura, busca a OS de novo: o escritório pode ter liberado com esta tela aberta
+  async function conferirAssinatura(aqui: Marcacao) {
+    if (!osAtual || !motivoLongeParaAssinar(osAtual, aqui)) return null;
+    const nova = await buscarOS(Number(id)).catch(() => osAtual);
+    setOsAtual(nova);
+    return motivoLongeParaAssinar(nova, aqui);
+  }
+
   async function enviar() {
     setErro(null);
     setEnviando(true);
@@ -118,7 +126,7 @@ export default function ConcluirOS() {
           <AssinarDeitado
             traco={traco}
             aoMudar={(t, m) => { setTraco(t); setAssinou(m); }}
-            conferir={aqui => (osAtual ? motivoLongeParaAssinar(osAtual, aqui) : null)}
+            conferir={conferirAssinatura}
           />
         </View>
 
